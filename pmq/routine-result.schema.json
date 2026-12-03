@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "summary", "question"],
+  "properties": {
+    "status": {"type": "string", "enum": ["done", "blocked", "waiting_user"]},
+    "summary": {"type": "string"},
+    "question": {"type": "string"}
+  }
+}

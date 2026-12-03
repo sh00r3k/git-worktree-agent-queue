@@ -1,0 +1,43 @@
+/* Project lines share a single linear axis, with window totals in the key. */
+.usage {--trace-1:#83e5bc;--trace-2:#ffba72;--trace-3:#72cafe;--trace-4:#dcadff;--trace-5:#f1d779;--trace-6:#f999ae;--trace-7:#9fc688;--trace-8:#b1baff;--trace-9:#e8ada0;--trace-10:#6ac8c6;--trace-11:#d9e4ed;--trace-12:#d9ac72}
+.series-0{--trace:var(--trace-1)}.series-1{--trace:var(--trace-2)}.series-2{--trace:var(--trace-3)}.series-3{--trace:var(--trace-4)}.series-4{--trace:var(--trace-5)}.series-5{--trace:var(--trace-6)}.series-6{--trace:var(--trace-7)}.series-7{--trace:var(--trace-8)}.series-8{--trace:var(--trace-9)}.series-9{--trace:var(--trace-10)}.series-10{--trace:var(--trace-11)}.series-11{--trace:var(--trace-12)}
+.usage-head,.usage-legend a,.y-axis,.x-axis{display:flex;align-items:center;justify-content:space-between}
+.usage-head {gap:1em;margin-bottom:.4em}.panels .usage h2{margin:0}
+.usage-body {display:grid;grid-template-columns:minmax(0,1fr) minmax(10em,.38fr);min-height:0;flex:1;gap:1em}
+.token-axes{display:grid;grid-template: minmax(0,1fr) auto / auto minmax(0,1fr);column-gap:.45em;min-height:0;padding-top:.25em}
+.token-axes svg{display:block;width:100%;height:100%;min-height:0;overflow:visible}
+.token-axes path {fill:none;stroke:var(--trace);stroke-width:.15em;vector-effect:non-scaling-stroke}
+.token-axes .gridline{stroke:var(--edge);stroke-width:1}.token-axes circle{fill:var(--trace)}
+.x-axis,.y-axis,.usage-legend b{font:500 .68em/1.35 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.x-axis,.y-axis{color:var(--sub)}.x-axis{grid-column:2}.y-axis{flex-direction:column;align-items:flex-end}
+.usage-legend{overflow:auto;min-height:0}.usage-legend a{gap:.45em;text-decoration:none;color:var(--txt);font-size:.78em;padding:.10em 0}
+.usage-legend a:hover span{text-decoration:underline}.usage-legend i{width:.85em;height:.18em;background:var(--trace);flex:none}
+.usage-legend span{flex:1}.usage-legend b{font-size:.9em}.usage-legend small a{display:inline;color:var(--live)}
+.usage-info{align-self:flex-start;background:none;border:0;padding:0;margin-top:.25em;color:var(--sub);font:inherit;font-size:.68em;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
+.usage-notes{max-width:min(34em,86vw);background:var(--panel);color:var(--txt);border:1px solid var(--edge);border-radius:.5em;padding:1em}
+@media(min-width:801px){
+  .panels{grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}
+  .portfolio{grid-row:1/3}.outcomes{grid-column:1;grid-row:3}.outcomes .scroll{display:block}
+  .usage{grid-column:2/4;grid-row:3}
+}
+@media(max-width:800px){
+  .usage{order:-1}.usage-body{grid-template-columns:1fr}.token-axes{height:9em}
+  .usage-legend{display:grid;grid-template-columns:1fr 1fr;column-gap:1em}.usage-legend small{grid-column:1/-1}
+  .usage-info{margin-top:.65em}
+}
+
+@media(min-width:801px){
+  .portfolio :is(th,td){padding-top:.4em;padding-bottom:.4em}
+  .decisions .board-row{padding:.18em 0}
+  .usage-body{grid-template-columns:minmax(0,1fr) minmax(15em,.65fr)}
+  .usage-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.7em;align-content:start}
+  .usage-legend small{grid-column:1/-1;margin-bottom:.3em}
+  .usage-legend a{padding:.3em 0;font-size:.75em}
+  .usage-legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+.usage-head small{margin-left:auto}.token-window{font-size:.78em;color:var(--sub)}
+.token-window b{color:var(--txt)}.token-window a{color:var(--live)}
+.x-axis{position:relative;height:1.5em}
+.x-axis span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.x-axis span:first-child{transform:none}.x-axis span:last-child{transform:translateX(-100%)}
