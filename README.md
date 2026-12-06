@@ -1,32 +1,23 @@
 # Git Worktree Agent Queue
 
+<!-- mcp-name: io.github.sh00r3k/git-worktree-agent-queue -->
+
 [![CI](https://github.com/sh00r3k/git-worktree-agent-queue/actions/workflows/ci.yml/badge.svg)](https://github.com/sh00r3k/git-worktree-agent-queue/actions/workflows/ci.yml)
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue)](https://github.com/sh00r3k/git-worktree-agent-queue/blob/main/pyproject.toml)
-[![MIT license](https://img.shields.io/badge/license-MIT-green)](https://github.com/sh00r3k/git-worktree-agent-queue/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/sh00r3k/git-worktree-agent-queue)](https://github.com/sh00r3k/git-worktree-agent-queue/releases/latest)
 
 Run software tasks through a local SQLite queue and give every agent run its own Git worktree. A dispatcher handles claims, leases, retries, reports, and review. The CLI, MCP server, HTTP API, and dashboard share one database.
 
-```text
- CLI / MCP stdio / HTTP API
-            |
-            v
- SQLite WAL state machine
-            |
-            v
- Eligibility and policy gates
-            |
-            v
- Isolated Git worktree and branch per run
-            |
-            v
- Headless Codex or OpenCode session
-            |
-            v
- Worker report -> verification -> review / approval boundary
-                                       |
-                                       v
-                       Done, retry, or owner action
-                       Worker policy forbids push and deploy
+## Architecture
+
+```mermaid
+flowchart LR
+    CLI["CLI / MCP / HTTP"] --> DB["SQLite WAL"]
+    DB --> Claim["Lease and policy check"]
+    Claim --> Checkout["Per-run Git worktree"]
+    Checkout --> Report["Worker report"]
+    Report --> Review["Verification and review"]
+    Review --> DB
 ```
 
 ## Requirements and installation
@@ -34,11 +25,17 @@ Run software tasks through a local SQLite queue and give every agent run its own
 Use Python 3.12 or newer on a POSIX system with Git. The Python package has zero runtime dependencies. Dispatch requires an installed, authenticated Codex or OpenCode executable and a Git identity for creating commits. The optional Bubblewrap integration requires Linux and `bwrap`.
 
 ```sh
-python3 -m pip install .
-wtq --help
+# Start the bundled MCP stdio server in an ephemeral uv environment
+uvx git-worktree-agent-queue
+
+# Run the queue CLI without cloning
+uvx --from git-worktree-agent-queue wtq --help
+
+# Or install persistent console scripts (`wtq`, `pmq`, `wtq-mcp`, `git-worktree-agent-queue`)
+pipx install git-worktree-agent-queue
 ```
 
-The installation also provides `pmq` as an alias. From a source checkout, use `python3 -m pmq.cli` or `./bin/pmq`.
+From a source checkout, use `python3 -m pmq.cli` or `./bin/pmq`. Packaging metadata lives in [`pyproject.toml`](./pyproject.toml), and the [Official MCP Registry](https://registry.modelcontextprotocol.io) manifest lives in [`server.json`](./server.json) (`io.github.sh00r3k/git-worktree-agent-queue`).
 
 ## CLI quickstart
 
@@ -102,16 +99,16 @@ OpenCode runs with an explicit permission policy. Codex uses its workspace-write
 
 The worker is instructed to leave push and deploy to the dispatcher. Publication is disabled by default. An operator can enable actions per project through `publish_actions`. Dispatcher publication then requires the original task notes to contain the corresponding `[push]` or `[deploy]` marker and automated review to request that same action. Deploy also requires an explicit absolute executable and arguments in `deploy_command`. Recording a general approval does not run an external command.
 
-## MCP quickstart
+## MCP quickstart & Official MCP Registry
 
-Configure an MCP client to start the stdio server with the Python interpreter where the package is installed. Pass the same database and config paths used by the CLI.
+Published as `io.github.sh00r3k/git-worktree-agent-queue` ([`server.json`](./server.json)). Configure an MCP client to launch the stdio server directly with `uvx` (or `python3 -m pmq.mcp_server` from a checkout) and pass the same database and config paths used by the CLI:
 
 ```json
 {
   "mcpServers": {
     "worktree-queue": {
-      "command": "python3",
-      "args": ["-m", "pmq.mcp_server"],
+      "command": "uvx",
+      "args": ["git-worktree-agent-queue"],
       "env": {
         "PM_QUEUE_DB": "/path/to/queue.db",
         "PM_QUEUE_CONFIG": "/path/to/queue.toml"
@@ -122,6 +119,25 @@ Configure an MCP client to start the stdio server with the Python interpreter wh
 ```
 
 Use `pm_add` to create an inbox task, `pm_triage` to supply its definition of done, `pm_status` or `pm_show` to inspect it, and `pm_tick` to dispatch one iteration. The server speaks newline-delimited JSON-RPC on stdio. Run it in a trusted client because it exposes queue mutations and dispatch.
+
+## Operational Failure Modes & Dogfooding
+
+This dispatcher coordinates the author's own daily multi-repo autonomous queue (`160+` tasks and `430+` (`375+`) dispatched worker runs across systemd timers, MCP sessions, CLI ticks, and loopback HTTP clients). Every failure mode below occurred in live unattended operation and drove a specific guard in `pmq/store.py`, `pmq/runner.py`, and `pmq/dashboard.py`:
+
+| Failure mode | What broke in live operation | Guard implemented in `pmq` |
+| :--- | :--- | :--- |
+| **SQLite WAL contention & startup races** | Concurrent first opens from the systemd timer, MCP server, and HTTP dashboard returned immediate `SQLITE_BUSY` during `PRAGMA journal_mode = WAL` upgrade even with `busy_timeout` set, and concurrent startups raced on `ALTER TABLE` schema migrations. | `QueueStore` sets `PRAGMA busy_timeout = 30000`, retries `SQLITE_BUSY` on the WAL lock upgrade in a bounded 30s loop, wraps claims and lease renewals in `BEGIN IMMEDIATE` write transactions, and re-checks column presence inside the write lock before running migrations. |
+| **Git worktree lock & dead-dispatcher recovery** | Killed workers and host reboots left `running` rows in SQLite and partial checkouts on disk; naive PID checks risked reclaiming a live worker if the kernel recycled the PID. | Lease tokens bind `pm-runner:<nodename>:<boot_id>:<pid>:<start_ticks>` from `/proc/sys/kernel/random/boot_id` and `/proc/<pid>/stat` start ticks, so PID reuse or reboots never alias a live runner. Each attempt allocates a fresh `worktrees/q<id>-r<run>` directory and `agent/q<id>-r<run>` branch outside the main checkout, keeping interrupted worktrees inspectable without blocking the next retry. |
+| **Bubblewrap `NoNewPrivileges` (`NoNewPrivs=1`) isolation** | Under hardened user units (`NoNewPrivileges=yes`) or `agent-tmp-guard`, Codex's internal Linux sandbox failed immediately because nested privilege transitions were blocked, breaking read-only PM review runs as well as workers. | `Runner.execute_agent` inspects `NoNewPrivs`, requires explicit per-project opt-in (`codex_external_sandbox_projects` + `codex_full_access_when_no_new_privs = true`), and wraps both workers and reviewers externally via `wrap_codex_bwrap` (`--die-with-parent --unshare-pid --unshare-ipc --ro-bind / / --tmpfs /run --tmpfs /tmp --tmpfs $HOME`), mounting `--git-common-dir` read-only (`GIT_OPTIONAL_LOCKS=0` for reviewers) and preserving `/run` DNS resolvers. |
+| **Secret masking across filesystem, env, and UI** | Linked checkouts and inherited shells risked exposing `.env` files, SSH agents, cloud tokens, or pasted credentials in logs and reports. | `wrap_codex_bwrap` walks the worktree and `--git-common-dir` and mounts `--ro-bind /dev/null` over `.env*` (excluding `.example`/`.sample`/`.template`/`.dist`), `*.pem`, and `*.key` files while passing CLI auth via an anonymous FD over an empty `0700` `$HOME` tmpfs. `execute_agent` starts from a strict `WORKER_BASE_ENV` allowlist, strips `SSH_AUTH_SOCK`, `GH_TOKEN`, `GITHUB_TOKEN`, `CLOUDFLARE_API_TOKEN`, `PM_QUEUE_TOKEN`, and `OPENAI_API_KEY` with `GIT_SSH_COMMAND=/bin/false`, and `dashboard.py` redacts token patterns before rendering. |
+
+## What This Tool Does NOT Do
+
+- **It does not run a background daemon or cron scheduler by itself.** `wtq tick` executes a single bounded step; periodic execution is wired externally through `systemd`, `cron`, or an operator script.
+- **It does not coordinate distributed multi-host worker pools.** Lease serialization relies on a single local SQLite WAL file on POSIX storage, not networked consensus or shared NFS mounts.
+- **It does not replace OS/VM sandboxing by itself.** A Git worktree isolates checkout state only; filesystem and namespace isolation depend on the configured agent runtime and Linux Bubblewrap (`bwrap`) support.
+- **It does not push, deploy, or auto-merge to `main` by default.** Workers run with `GIT_SSH_COMMAND=/bin/false`; external publication stays disabled unless `publish_actions` is enabled for the project, the original owner task notes contain `[push]` or `[deploy]`, and review approves that exact action.
+- **It does not host models, store provider billing keys, or grade benchmark quality.** It dispatches installed local CLIs (`codex`, `opencode`) and enforces operator-configured `build_checks`.
 
 ## HTTP API and dashboard
 
@@ -155,6 +171,19 @@ python3 -m unittest discover -s tests -v
 ```
 
 The suite uses temporary Git repositories and SQLite databases, fake agent executables, and loopback HTTP servers. Linux sandbox integration tests use Bubblewrap. No live model credentials are required.
+
+## Design Decisions & Trade-offs
+
+A SQLite transaction can serialize claims across the CLI, MCP and HTTP entry points on one host. Long-running agent processes hold a lease outside that transaction, so recovery has to reconcile stale claims. Worktrees share Git objects and make review cheap. Process isolation and publication authority require their own controls.
+
+## Reproducible verification
+
+Run from the repository root. [Source revision `6d81286`](https://github.com/sh00r3k/git-worktree-agent-queue/tree/6d8128617dedd63a5aaba9965b8f2739af70e2f8) · [CI recipe](.github/workflows/ci.yml) · [Passing run](https://github.com/sh00r3k/git-worktree-agent-queue/actions/runs/47221712934)
+
+| Check | Command | Expected result |
+| --- | --- | --- |
+| Queue and dispatcher regression suite (Python 3.12+, Git) | `python3 -m unittest discover -s tests -v` | 94 discovered tests; inspect skips for host-specific sandbox coverage |
+| Static checks (Ruff) | `ruff check .` | Exit 0 |
 
 ## License
 
