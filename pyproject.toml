@@ -4,16 +4,44 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "git-worktree-agent-queue"
-version = "0.1.0"
-description = "A local SQLite task dispatcher for agents in isolated Git worktrees"
+version = "0.2.0"
+description = "Local SQLite task queue that dispatches coding agents in isolated Git worktrees with MCP tools."
 readme = "README.md"
 requires-python = ">=3.12"
-license = {file = "LICENSE"}
+license = { file = "LICENSE" }
+authors = [{ name = "Alexandr Petrushin", email = "sh00r3k@gmail.com" }]
+keywords = [
+  "git-worktree",
+  "mcp",
+  "agent",
+  "queue",
+  "sqlite",
+  "orchestration",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Version Control :: Git",
+]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/sh00r3k/git-worktree-agent-queue"
+Repository = "https://github.com/sh00r3k/git-worktree-agent-queue"
+Issues = "https://github.com/sh00r3k/git-worktree-agent-queue/issues"
+Changelog = "https://github.com/sh00r3k/git-worktree-agent-queue/releases"
+
 [project.scripts]
+git-worktree-agent-queue = "pmq.mcp_server:run_stdio"
 wtq = "pmq.cli:main"
 pmq = "pmq.cli:main"
+wtq-mcp = "pmq.mcp_server:run_stdio"
 
 [tool.setuptools]
 packages = ["pmq"]

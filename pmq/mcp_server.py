@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 import sys
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -392,7 +393,7 @@ async def handle(request):
             if version in PROTOCOL_VERSIONS
             else PROTOCOL_VERSIONS[-1],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "git-worktree-agent-queue", "version": "0.1.0"},
+            "serverInfo": {"name": "git-worktree-agent-queue", "version": "0.2.0"},
         }
     elif method == "ping":
         result = {}
@@ -431,5 +432,28 @@ async def main():
             print(json.dumps(response, ensure_ascii=False), flush=True)
 
 
-if __name__ == "__main__":
+def run_stdio(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args in (["-h"], ["--help"]):
+        print(
+            "usage: git-worktree-agent-queue [--stdio | --version | --help]\n\n"
+            "Start the Git Worktree Agent Queue MCP server over newline-delimited JSON-RPC stdio.\n"
+            "For CLI subcommands, run: uvx --from git-worktree-agent-queue wtq --help"
+        )
+        return 0
+    if args in (["-V"], ["--version"]):
+        print("git-worktree-agent-queue 0.2.0")
+        return 0
+    if args and args != ["--stdio"]:
+        print(
+            f"git-worktree-agent-queue: unrecognized arguments: {' '.join(args)} "
+            "(use `wtq` for CLI subcommands)",
+            file=sys.stderr,
+        )
+        return 2
     asyncio.run(main())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_stdio())

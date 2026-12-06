@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.sh00r3k/git-worktree-agent-queue",
+  "title": "Git Worktree Agent Queue",
+  "description": "Local SQLite queue that dispatches coding agents in isolated Git worktrees over MCP stdio.",
+  "version": "0.2.0",
+  "websiteUrl": "https://github.com/sh00r3k/git-worktree-agent-queue",
+  "repository": {
+    "url": "https://github.com/sh00r3k/git-worktree-agent-queue",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "git-worktree-agent-queue",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PM_QUEUE_DB",
+          "description": "Path to the SQLite queue database (default: ~/.local/state/wtq/queue.db).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PM_QUEUE_CONFIG",
+          "description": "Path to the queue.toml configuration file (default: ~/.config/wtq/queue.toml).",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
